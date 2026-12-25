@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Test sign-in · Beanstalk Books{% endblock %}
+{% block style %}
+  .gate{max-width:460px;margin:40px auto 60px}
+  .gate h1{font-size:2rem;margin:0 0 8px}
+  .gate p{margin:0 0 22px}
+  .gate .err{background:#fdf0ef;border:1px solid #f3c6c2;color:var(--red);border-radius:10px;padding:10px 14px;margin:0 0 18px}
+  .gate .ok{background:#eef6ef;border:1px solid #cfe5d4;border-radius:10px;padding:10px 14px;margin:0 0 18px}
+  .gate button{width:100%;margin-top:6px}
+{% endblock %}
+{% block main %}
+<section class="card gate">
+  <div class="ribbon"></div>
+  <h1>Test sign-in</h1>
+  <p class="muted">For the class reviewer. Enter the class key to sign in as the “AI Grader” test account.</p>
+  {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+  {% if user and user.name == "AI Grader" %}<div class="ok">You're signed in as AI Grader. <a href="/">Go to the home page</a>.</div>{% endif %}
+  <form method="post" action="/grader">
+    <div class="field">
+      <label for="key">Class key</label>
+      <input id="key" name="key" type="password" autocomplete="off" required autofocus>
+    </div>
+    <button type="submit">Sign in</button>
+  </form>
+</section>
+{% endblock %}

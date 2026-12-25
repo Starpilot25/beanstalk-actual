@@ -93,3 +93,11 @@ IMAGE_MODEL=fake DEV_LOGIN=1 IMAGES_PER_MINUTE=500 python app.py   # free pictur
 Then sign in with the local test sign-in, open `/admin` and draw the shared art (free in fake mode).
 
 Font: Young Serif, SIL Open Font License (`fonts/OFL-YoungSerif.txt`).
+
+## Test sign-in for the class reviewer
+
+`/grader` has one field for the class key and a Sign in button. The key is read from the `GRADER_KEY` setting on
+the server (Render → Environment), never from the repo or the page. The right key signs in a fixed "AI Grader"
+account with an ordinary user's rights: it is never an admin, it has no per-user hourly limits, and at each sign-in
+its balance is topped up to $100 of test credit (not real money), so it can make a book, approve the proof and
+place a sandbox print order without a card. A wrong key shows an error and signs no one in.

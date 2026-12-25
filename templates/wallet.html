@@ -6,7 +6,7 @@
   .funds{display:flex;gap:10px;flex-wrap:wrap}
   .funds button{min-width:96px}
   .kind{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-radius:6px;padding:1px 6px;background:#eee;color:#444;margin-right:6px}
-  .k-deposit{background:#e3f3e6;color:#1d5c2f} .k-book{background:#eef0fb;color:#2c3a7a}
+  .k-deposit,.k-grant{background:#e3f3e6;color:#1d5c2f} .k-book{background:#eef0fb;color:#2c3a7a}
   .k-book_refund,.k-card_refund,.k-reversal{background:#fff1d6;color:#7a4b00}
   .st-requested{color:#7a4b00;font-weight:600} .st-processed{color:var(--ok);font-weight:600} .st-failed{color:var(--red);font-weight:600}
   .funds.custom{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -77,7 +77,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = iso => iso ? new Date(iso).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit", second:"2-digit"}) : "";
-const KIND = {deposit:"Deposit", book:"Book", book_refund:"Refund", card_refund:"Refund to card", reversal:"Refund"};
+const KIND = {deposit:"Deposit", grant:"Test credit", book:"Book", book_refund:"Refund", card_refund:"Refund to card", reversal:"Refund"};
 const usd = x => "$" + (x ?? 0).toFixed(x < 0.1 ? 4 : 2);
 let openForm = null;
 

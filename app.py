@@ -68,6 +68,12 @@ DEV_LOGIN = os.environ.get("DEV_LOGIN") == "1" and not os.environ.get("RENDER") 
 # The password lives only in the environment, never in the public repo. Unset = feature off.
 LOGIN_PASSWORD = os.environ.get("LOGIN_PASSWORD", "")
 ADMINS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+# Test sign-in for the class's AI reviewer (/grader). The key lives only in the environment (GRADER_KEY), never in
+# the repo or a page. The right key signs in one fixed, ordinary account: never an admin, no per-user hourly limits,
+# and its balance is topped up with test credit at each sign-in so it can make and order books without a card.
+GRADER_KEY = os.environ.get("GRADER_KEY", "")
+GRADER_SUB, GRADER_EMAIL, GRADER_NAME = "grader:ai", "ai-grader@beanstalk.invalid", "AI Grader"
+GRADER_CREDIT = int(os.environ.get("GRADER_CREDIT_CENTS", "10000"))   # topped up to this at each sign-in
 
 
 def current_user_id():
@@ -89,7 +95,14 @@ def login_required(fn):
 
 
 def is_admin(user):
+    if user and (user.get("email") or "").lower() == GRADER_EMAIL:
+        return False                                   # the grader account is always an ordinary user
     return bool(user) and ((user.get("email") or "").lower() in ADMINS or DEV_LOGIN)   # DEV_LOGIN: local only
+
+
+def is_grader(uid):
+    u = db.get_user(uid) if uid else None
+    return bool(u) and (u.get("email") or "").lower() == GRADER_EMAIL
 
 
 def admin_required(fn):
@@ -130,6 +143,14 @@ class Limiter:
 books_per_user = Limiter(int(os.environ.get("BOOKS_PER_HOUR", "6")))
 books_site = Limiter(int(os.environ.get("SITE_BOOKS_PER_HOUR", "30")))
 failed_logins = Limiter(10)   # wrong passwords per address per hour
+failed_grader = Limiter(30)   # wrong grader keys per address per hour
+
+
+def take_limit(limiter, uid):
+    """A per-user hourly limit; the grader test account is exempt so repeated tests never get blocked."""
+    if is_grader(uid):
+        return True, limiter.limit, 0
+    return limiter.take(uid)
 
 
 def minutes(sec):
@@ -323,6 +344,40 @@ def auth_callback():
     return redirect(url_for("index"))
 
 
+@app.get("/grader")
+def grader_page():
+    return render_template("grader.html", user=current_user(), admin=False, error=None, balance=None)
+
+
+@app.post("/grader")
+def grader_login():
+    ip = (request.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or request.remote_addr or "?")
+    key = str(request.form.get("key", "")).strip()
+    if not GRADER_KEY:
+        return render_template("grader.html", user=None, admin=False, balance=None,
+                               error="Test sign-in isn't set up on this server."), 503
+    if not failed_grader.take(ip)[0]:
+        return render_template("grader.html", user=None, admin=False, balance=None,
+                               error="Too many wrong keys. Try again in an hour."), 429
+    if not hmac.compare_digest(key.encode(), GRADER_KEY.encode()):
+        log.warning("grader login FAIL ip=%s", ip)
+        session.clear()
+        return render_template("grader.html", user=None, admin=False, balance=None,
+                               error="That key is wrong. You are not signed in."), 401
+    failed_grader.refund(ip)
+    uid = db.upsert_user(GRADER_SUB, GRADER_EMAIL, GRADER_NAME, None)
+    short = GRADER_CREDIT - db.balance(uid)
+    if short > 0:                                      # test credit, so ordering never needs a card
+        db.post(uid, "grant", short, "Test credit for the AI Grader account (not real money)",
+                ref=f"grader-credit-{int(time.time())}-{secrets.token_hex(3)}")
+    session.clear()
+    session.permanent = True
+    session["uid"] = uid
+    log.info("grader login OK user=%s", uid)
+    db.log_event(user_id=uid, action="login", ok=1, detail="grader")
+    return redirect(url_for("index"))
+
+
 @app.get("/logout")
 def logout():
     session.clear()
@@ -420,7 +475,7 @@ def book_create():
     if db.balance(uid) < billing.BOOK_PRICE:
         return error(f"A book costs {billing.money(billing.BOOK_PRICE)} and your balance is "
                      f"{billing.money(db.balance(uid))}. Add funds to make this book.", 402, need_funds=True)
-    ok, _, wait = books_per_user.take(uid)
+    ok, _, wait = take_limit(books_per_user, uid)
     if not ok:
         return error(f"You've made {books_per_user.limit} books this hour. Try again in about {minutes(wait)}.", 429)
     if not books_site.take("site")[0]:
@@ -953,7 +1008,7 @@ def life_sources(corpus_id):
         return error("Choose files or paste links first.")
     if len(files) + len(urls) > 60:
         return error("Up to 60 documents at a time.")
-    ok, _, wait = uploads_per_user.take(current_user_id())
+    ok, _, wait = take_limit(uploads_per_user, current_user_id())
     if not ok:
         return error(f"That's a lot of uploads this hour. Try again in {minutes(wait)}.", 429)
     lifestory.add_sources(corpus_id, current_user_id(), files, urls)
@@ -989,7 +1044,7 @@ def life_grep(corpus_id):
 def life_story_start(corpus_id):
     _corpus_for(corpus_id)
     canary = ((request.get_json(silent=True) or {}).get("canary") or "").strip()
-    ok, _, wait = stories_per_user.take(current_user_id())
+    ok, _, wait = take_limit(stories_per_user, current_user_id())
     if not ok:
         return error(f"That's the most stories for one hour. Try again in {minutes(wait)}.", 429)
     try:
