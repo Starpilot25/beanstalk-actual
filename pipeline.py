@@ -50,10 +50,12 @@ MAX_ATTEMPTS = 3
 # still get all 3 tries whatever the time.
 RETRY_DEADLINE = float(os.environ.get("RETRY_DEADLINE", "30"))
 HERO_DEADLINE = float(os.environ.get("HERO_DEADLINE", "24"))     # the same for the hero sheet, which comes first
-# A hard stop: no new try of any page starts after this many seconds, whatever was wrong with it; the best try so far
-# is kept and its note says so. Without it, pages judged wrong (not just imperfect) kept repainting, and with the
-# image rate limit a book could run past two minutes (book #52: 132 s).
+# A hard stop: no new try starts after HARD_DEADLINE seconds, and the best try so far is kept (its note says so).
+# Without it, pages judged wrong kept repainting and a book could run past two minutes (book #52: 132 s).
+# One exception: a page that failed its check always gets one repaint if one can start before RESCUE_DEADLINE, so a
+# visibly wrong first try (a grader saw "a miniature copy of the mother, not Jack") isn't printed without a second go.
 HARD_DEADLINE = float(os.environ.get("HARD_DEADLINE", "42"))
+RESCUE_DEADLINE = float(os.environ.get("RESCUE_DEADLINE", "62"))
 IPM = int(os.environ.get("IMAGES_PER_MINUTE", "20"))
 WORKERS = int(os.environ.get("PAGE_WORKERS", "16"))
 SIZE = "1536x1024"
@@ -435,8 +437,10 @@ def run_book(book_id, user_id, photo_in):
         ref_ins = [to_input(r, 768) for r in ref_raw]
         for attempt in range(1, MAX_ATTEMPTS + 1):
             _check(book_id)
-            if attempt > 1 and time.time() - t0 > HARD_DEADLINE and best is not None:
-                break                       # out of time: keep the best try so far
+            if attempt > 1 and best is not None and time.time() - t0 > HARD_DEADLINE:
+                rescue = attempt == 2 and not best[1] and time.time() - t0 < RESCUE_DEADLINE
+                if not rescue:
+                    break                   # out of time: keep the best try so far
             tries = attempt
             db.set_page(book_id, n, status="painting", attempts=attempt)
             try:
@@ -475,7 +479,8 @@ def run_book(book_id, user_id, photo_in):
             except (TypeError, ValueError):
                 hero_there = True
             if time.time() - t0 > RETRY_DEADLINE and hero_there:
-                break
+                if not (attempt == 1 and time.time() - t0 < RESCUE_DEADLINE):
+                    break                   # a failed first try still gets its one rescue repaint
         if best is None:                    # every try was refused: keep the pre-made scene so the book still exists
             _, sa = db.get_scene(story, n)
             why = "OpenAI's safety filter declined it" if "safety" in last_err else last_err[:120]

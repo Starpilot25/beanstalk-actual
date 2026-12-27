@@ -440,8 +440,12 @@ def book_json(b):
     if b["status"] == "running" and pages and b["stage"] == "Painting the pages":
         painting = [p for p in pages if p["status"] in ("painting", "checking")]
         retry = [p for p in painting if (p["attempts"] or 0) > 1]
-        out["stage"] = (f"Painting and checking pages: {done} of {len(pages)} done"
-                        + (f", repainting {len(retry)}" if retry else ""))
+        todo = [p for p in pages if not p["premade"]]
+        done_todo = sum(1 for p in todo if p["status"] == "done")
+        premade = len(pages) - len(todo)
+        out["stage"] = (f"Painting and checking pages: {done_todo} of {len(todo)} done"
+                        + (f", repainting {len(retry)}" if retry else "")
+                        + (f" ({premade} pre-made scenes are ready)" if premade else ""))
     return out
 
 
@@ -554,13 +558,16 @@ def book_delete(book_id):
 @app.get("/api/books/<int:book_id>/thumb/<int:n>")
 @login_required
 def page_thumb(book_id, n):
-    return jpeg_response(db.page_image(current_user_id(), book_id, n, thumb=True), "private, no-cache")
+    # ?v= is the page's last change, so a versioned thumbnail never changes: let the browser keep it.
+    cache = "private, max-age=86400" if request.args.get("v") else "private, no-cache"
+    return jpeg_response(db.page_image(current_user_id(), book_id, n, thumb=True), cache)
 
 
 @app.get("/api/books/<int:book_id>/page/<int:n>")
 @login_required
 def page_full(book_id, n):
-    return jpeg_response(db.page_image(current_user_id(), book_id, n), "private, no-cache")
+    cache = "private, max-age=86400" if request.args.get("v") else "private, no-cache"
+    return jpeg_response(db.page_image(current_user_id(), book_id, n), cache)
 
 
 @app.get("/api/books/<int:book_id>/hero")

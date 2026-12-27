@@ -274,6 +274,7 @@
       <li><b>Check the proof.</b> This is exactly what will be printed, page by page: the cover, the copyright page,
         the story, and About Me on the back.<br>
         <a class="btn" id="proofLink" href="#" target="_blank" rel="noopener">Open the print proof (PDF)</a>
+        <div class="msg err" id="proofWarn" role="status" hidden style="margin-top:10px"></div>
         <label class="row" style="margin-top:10px;gap:8px"><input type="checkbox" id="approve">
           I've looked at every page and it's ready to print.</label></li>
       <li><b>Where should it go?</b> (US addresses for now)
@@ -458,6 +459,9 @@ async function precheck() {
   } catch (_) { if (seq === checkSeq) msg($("makeMsg"), ""); }
 }
 let checkSeq = 0;
+["child_name","age","likes","about"].forEach(k => $(k).addEventListener("change", () => {   // left the field: check now
+  clearTimeout(checkTimer); if ($("child_name").value.trim()) precheck();
+}));
 ["child_name","age","likes","about"].forEach(k => $(k).addEventListener("input", () => {
   clearTimeout(checkTimer);
   msg($("makeMsg"), $("child_name").value.trim() ? "Checking the name and details…" : "");
@@ -558,7 +562,7 @@ async function poll() {
     const b = await api(`/api/books/${id}`);
     if (id !== watching) return;
     render(b);
-    if (b.status === "running") { timer = setTimeout(poll, 800); return; }
+    if (b.status === "running") { timer = setTimeout(poll, 2000); return; }   // every 2 s: gentle on the server
     loadBooks(); refreshBalance();
   } catch (e) { timer = setTimeout(poll, 2500); }
 }
@@ -613,6 +617,15 @@ function openPrint(id) {
   $("printSec").hidden = false;
   $("proofLink").href = `/api/books/${id}/print-proof.pdf`;
   $("approve").checked = false;
+  $("proofWarn").hidden = true;
+  fetch(`/api/books/${id}`).then(r => r.ok ? r.json() : null).then(b => {   // flag pages that didn't pass their check
+    if (!b || printBook !== id) return;
+    const weak = (b.pages || []).filter(p => !p.premade && p.issues && p.issues.startsWith("no try passed")).map(p => p.n === 0 ? "the cover" : "page " + p.n);
+    if (weak.length) {
+      $("proofWarn").textContent = `Look closely at ${weak.join(", ")} in the proof: ${weak.length > 1 ? "they" : "it"} didn't pass the automatic check, so the best try was kept. If you don't like ${weak.length > 1 ? "them" : "it"}, don't approve; make the book again instead.`;
+      $("proofWarn").hidden = false;
+    }
+  }).catch(() => {});
   $("quoteBox").textContent = "Get the price first.";
   msg($("printMsg"), "");
   syncOrderBtn(); loadOrders();
