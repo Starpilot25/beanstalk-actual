@@ -12,6 +12,7 @@ The generation engine.
 IMAGE_MODEL=fake makes free placeholder pictures and fake analyses, for testing without spending anything.
 """
 import base64
+import gc
 import io
 import json
 import logging
@@ -57,7 +58,9 @@ HERO_DEADLINE = float(os.environ.get("HERO_DEADLINE", "24"))     # the same for 
 HARD_DEADLINE = float(os.environ.get("HARD_DEADLINE", "42"))
 RESCUE_DEADLINE = float(os.environ.get("RESCUE_DEADLINE", "62"))
 IPM = int(os.environ.get("IMAGES_PER_MINUTE", "20"))
-WORKERS = int(os.environ.get("PAGE_WORKERS", "16"))
+# 8 pages at a time: the image rate limit (IPM) lets only about that many draw at once anyway, and 16 waiting jobs
+# holding their pictures pushed the 512 MB server over its memory limit when a print order ran at the same time.
+WORKERS = int(os.environ.get("PAGE_WORKERS", "8"))
 SIZE = "1536x1024"
 
 # $ per 1M tokens (OpenAI pricing for gpt-image-2.5-flare and gpt-6.1-terra, Dec 2026). Override in the environment.
@@ -519,6 +522,8 @@ def run_book(book_id, user_id, photo_in):
     imgs = db.page_images_internal(book_id)
     t2 = time.time()
     pdf = build_book(story, imgs, hero, b)
+    del imgs
+    gc.collect()                            # give the pictures' memory back before the next book or print order
     t3 = time.time()
     db.update_book(book_id, pdf=pdf, status="done", stage="Done", done_at=time.time())
     _time(book_id, "pdf_load_s", t2 - t1, "max")       # the three parts of "Putting the book together",

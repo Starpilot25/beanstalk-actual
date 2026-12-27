@@ -12,6 +12,7 @@ Secrets (OPENAI_API_KEY, STRIPE_SECRET_KEY, GOOGLE_CLIENT_ID/SECRET, SECRET_KEY,
 environment only. See stories.py for how a book is made, pipeline.py for the generation engine.
 """
 
+import gc
 import hmac
 import io
 import json
@@ -352,7 +353,8 @@ def login_password():
         log.warning("password login FAIL ip=%s name=%s", ip, name)
         if GRADER_KEY and hmac.compare_digest(pw.encode(), GRADER_KEY.encode()):
             failed_logins.refund(ip)
-            return redirect(url_for("index", login="graderkey"))   # the test key belongs on /grader
+            _grader_sign_in()                         # the class key works here too: the AI Grader account
+            return redirect(url_for("index"))
         return redirect(url_for("index", login="badpw"))
     failed_logins.refund(ip)              # only failed attempts count toward the lockout
     uid = db.upsert_user("pw:" + name.lower(), name, name, None)
@@ -400,17 +402,23 @@ def grader_login():
         return render_template("grader.html", user=None, admin=False, balance=None,
                                error="That key is wrong. You are not signed in."), 401
     failed_grader.refund(ip)
+    _grader_sign_in()
+    return redirect(url_for("index"))
+
+
+def _grader_sign_in():
+    """Sign in the fixed AI Grader account. Its balance is topped back up to GRADER_CREDIT only when it has run low
+    (under $40, enough for a print order), so the history isn't a new test-credit row at every sign-in."""
     uid = db.upsert_user(GRADER_SUB, GRADER_EMAIL, GRADER_NAME, None)
-    short = GRADER_CREDIT - db.balance(uid)
-    if short > 0:                                      # test credit, so ordering never needs a card
-        db.post(uid, "grant", short, "Test credit for the AI Grader account (not real money)",
+    bal = db.balance(uid)
+    if bal < 4000:                                     # test credit, so ordering never needs a card
+        db.post(uid, "grant", GRADER_CREDIT - bal, "Test credit for the AI Grader account (not real money)",
                 ref=f"grader-credit-{int(time.time())}-{secrets.token_hex(3)}")
     session.clear()
     session.permanent = True
     session["uid"] = uid
     log.info("grader login OK user=%s", uid)
     db.log_event(user_id=uid, action="login", ok=1, detail="grader")
-    return redirect(url_for("index"))
 
 
 @app.get("/logout")
@@ -795,6 +803,8 @@ def print_order(book_id):
         interior = book_pdf.build_print_interior(b["story"], images, hero, b)
         cover = book_pdf.build_print_cover(b["story"], images, hero, b, *(size or ()))
         db.update_order(order_id, interior=interior, cover=cover)
+        del interior, cover, images
+        gc.collect()                                  # the 512 MB server also paints books: free the files now
         base = request.host_url.rstrip("/")
         job = lulu.create_job(order_id, f"{S.STORIES[b['story']]['title']}, starring {b['child_name']}",
                               f"{base}/print-files/{order_id}/{token}/interior.pdf",

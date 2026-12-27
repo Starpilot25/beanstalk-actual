@@ -43,6 +43,8 @@ Reply with only JSON: {"name_ok": bool, "name_reason": "short reason if false", 
 "details_reason": "short reason if false"}"""
 
 
+WHY = {"violence": "violence", "harassment": "insulting or mean", "hate": "hateful", "sexual": "sexual",
+       "self_harm": "self-harm", "illicit": "illegal or dangerous activity"}
 LABELS = {"child_name": "First name", "age": "Age", "likes": "Things they love", "about": "All about them"}
 
 
@@ -95,14 +97,21 @@ def _check(details, user_id):
         fields = [k for k in ("child_name", "age", "likes", "about") if str(details.get(k, "")).strip()]
         m = pipeline.client().moderations.create(model="omni-moderation-latest",
                                                  input=[str(details.get(k, "")) for k in fields])
-        bad = [LABELS[k] for k, r in zip(fields, m.results) if r.flagged]
+        bad, why = [], set()
+        for k, r in zip(fields, m.results):
+            if r.flagged:
+                bad.append(LABELS[k])
+                cats = getattr(r, "categories", None)
+                cats = cats.model_dump() if hasattr(cats, "model_dump") else (dict(cats) if cats else {})
+                why |= {WHY.get(c.split("/")[0].replace("-", "_"), "not suitable for children")
+                        for c, on in cats.items() if on}
         flagged = bool(bad)
         db.log_call(user_id=user_id, book_id=None, purpose="check_text", model="omni-moderation-latest",
                     ms=int((time.time() - t0) * 1000), ok=1, input_tokens=0, output_tokens=0, cost_usd=0.0,
                     detail=f"flagged={bad}")
         if flagged:
             raise Refused(f"What's typed in {' and '.join(f'“{b}”' for b in bad)} can't be printed in a children's "
-                          "book. Please change it.")
+                          f"book" + (f" ({', '.join(sorted(why))})" if why else "") + ". Please change it.")
         t1 = time.time()
         r = pipeline.chat_json(CHECK_MODEL, [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
                                "minimal")
