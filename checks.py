@@ -37,7 +37,11 @@ swearing, insults or mocking the child, sexual content, violence or hate, or pri
 child is (a street address, phone number, email, school name). Ordinary facts about a child are fine.
 
 Reply with only JSON: {"name_ok": bool, "name_reason": "short reason if false", "details_ok": bool,
+"details_field": "if details_ok is false: which field has the problem, one of age, likes, about",
 "details_reason": "short reason if false"}"""
+
+
+LABELS = {"child_name": "First name", "age": "Age", "likes": "Things they love", "about": "All about them"}
 
 
 class Refused(ValueError):
@@ -86,14 +90,17 @@ def _check(details, user_id):
     text = "\n".join(f"{k}: {details.get(k, '')}" for k in ("child_name", "age", "likes", "about"))
     t0 = time.time()
     try:
-        m = pipeline.client().moderations.create(model="omni-moderation-latest", input=text)
-        flagged = m.results[0].flagged
+        fields = [k for k in ("child_name", "age", "likes", "about") if str(details.get(k, "")).strip()]
+        m = pipeline.client().moderations.create(model="omni-moderation-latest",
+                                                 input=[str(details.get(k, "")) for k in fields])
+        bad = [LABELS[k] for k, r in zip(fields, m.results) if r.flagged]
+        flagged = bool(bad)
         db.log_call(user_id=user_id, book_id=None, purpose="check_text", model="omni-moderation-latest",
                     ms=int((time.time() - t0) * 1000), ok=1, input_tokens=0, output_tokens=0, cost_usd=0.0,
-                    detail=f"flagged={flagged}")
+                    detail=f"flagged={bad}")
         if flagged:
-            raise Refused("Something in the name or About Me details can't be printed in a children's book. "
-                          "Please change it.")
+            raise Refused(f"What's typed in {' and '.join(f'“{b}”' for b in bad)} can't be printed in a children's "
+                          "book. Please change it.")
         t1 = time.time()
         r = pipeline.chat_json(CHECK_MODEL, [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
                                "minimal")
@@ -113,5 +120,7 @@ def _check(details, user_id):
                       + (f" ({a.get('name_reason')})" if a.get("name_reason") else "")
                       + ". Please type the child's real first name.")
     if not a.get("details_ok", False):
-        raise Refused("Something in the About Me details can't be printed"
-                      + (f": {a.get('details_reason')}" if a.get("details_reason") else "") + ". Please change it.")
+        where = LABELS.get(str(a.get("details_field", "")).strip().lower(), "the About Me details")
+        where = f"“{where}”" if where in LABELS.values() else where
+        raise Refused(f"Something in {where} can't be printed in a children's book"
+                      + (f" ({a.get('details_reason')})" if a.get("details_reason") else "") + ". Please change it.")

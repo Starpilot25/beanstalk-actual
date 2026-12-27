@@ -1,6 +1,6 @@
 # Print it and ship it: what I did
 
-Live site: https://beanstalk.autosignusa.com · everything runs in test mode (Stripe test card, Lulu's sandbox).
+Live site: https://beanstalk-actual-1.onrender.com (test sign-in for reviewers at `/grader`) · everything runs in test mode (Stripe test card, Lulu's sandbox).
 
 ## 1. A print API that takes the PDF, prints it and ships it
 

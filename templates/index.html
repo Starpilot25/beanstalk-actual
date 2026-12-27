@@ -222,7 +222,7 @@
           </label>
           <p class="muted small" style="margin:8px 0 0">The photo is used to draw the hero and is never stored.</p>
           <p class="small" style="margin:8px 0 0"><button type="button" class="ghost" id="samplePhoto" style="min-height:34px;padding:5px 12px">No photo handy? Use a sample photo</button>
-            <span class="muted">(a made-up person, drawn by AI)</span></p>
+            <span class="muted">(a made-up child, drawn by AI)</span></p>
         </div>
         <div>
           <h3><span class="stepno">3</span>Tell us about them</h3>
@@ -471,7 +471,7 @@ $("makeForm").addEventListener("submit", async e => {
   fd.append("story", story);
   fd.append("photo", photoBlob, "photo.jpg");
   for (const k of ["child_name","age","likes","about"]) fd.append(k, $(k).value);
-  $("makeBtn").disabled = true; msg(m, "Uploading your photo…");
+  $("makeBtn").disabled = true; msg(m, "Checking the name and details, then uploading your photo…");
   try {
     const d = await api("/api/books", {method: "POST", body: fd});
     setBalance(d.balance); msg(m, "");

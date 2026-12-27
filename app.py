@@ -272,11 +272,33 @@ def privacy():
     return render_template("privacy.html", updated="November 8, 2026", contact=os.environ.get("CONTACT_EMAIL", ""))
 
 
+SAMPLE_PROMPT = ("A natural smartphone photo of a smiling six-year-old child, head and shoulders, facing the camera, "
+                 "soft daylight, a plain living room behind. An ordinary, made-up child, not anyone real. "
+                 "Realistic photo, not a drawing.")
+
+
 @app.get("/sample-photo.jpg")
 def sample_photo():
-    """A made-up person's photo (AI-made for the persona tests), for trying the app without a photo of your own."""
-    with open(os.path.join(os.path.dirname(__file__), "samples", "sample-photo.jpg"), "rb") as fh:
-        return Response(fh.read(), mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    """A made-up child's photo, for trying the app without a photo of your own. Drawn once by the image model
+    (POST /api/admin/sample-photo) and kept in the database; until then, an AI-made adult from the persona tests."""
+    img, _ = db.get_scene("sample", 0)
+    if not img:
+        with open(os.path.join(os.path.dirname(__file__), "samples", "sample-photo.jpg"), "rb") as fh:
+            img = fh.read()
+    return Response(img, mimetype="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/admin/sample-photo")
+@admin_required
+def make_sample_photo():
+    """Owner only: draw the made-up child used by "Use a sample photo" (one image call, about 5 cents)."""
+    try:
+        img = pipeline.image_call([], SAMPLE_PROMPT, purpose="bible", label="sample photo",
+                                  user_id=current_user_id(), quality="medium")
+    except Exception as e:
+        return error(f"The image model couldn't draw it: {str(e)[:200]}", 502)
+    db.save_scene("sample", 0, img, pipeline.thumb(img), 1, None, {})
+    return jsonify({"ok": True, "bytes": len(img)})
 
 
 @app.get("/font/young-serif.ttf")

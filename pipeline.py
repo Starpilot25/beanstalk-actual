@@ -50,6 +50,10 @@ MAX_ATTEMPTS = 3
 # still get all 3 tries whatever the time.
 RETRY_DEADLINE = float(os.environ.get("RETRY_DEADLINE", "30"))
 HERO_DEADLINE = float(os.environ.get("HERO_DEADLINE", "24"))     # the same for the hero sheet, which comes first
+# A hard stop: no new try of any page starts after this many seconds, whatever was wrong with it; the best try so far
+# is kept and its note says so. Without it, pages judged wrong (not just imperfect) kept repainting, and with the
+# image rate limit a book could run past two minutes (book #52: 132 s).
+HARD_DEADLINE = float(os.environ.get("HARD_DEADLINE", "42"))
 IPM = int(os.environ.get("IMAGES_PER_MINUTE", "20"))
 WORKERS = int(os.environ.get("PAGE_WORKERS", "16"))
 SIZE = "1536x1024"
@@ -431,6 +435,8 @@ def run_book(book_id, user_id, photo_in):
         ref_ins = [to_input(r, 768) for r in ref_raw]
         for attempt in range(1, MAX_ATTEMPTS + 1):
             _check(book_id)
+            if attempt > 1 and time.time() - t0 > HARD_DEADLINE and best is not None:
+                break                       # out of time: keep the best try so far
             tries = attempt
             db.set_page(book_id, n, status="painting", attempts=attempt)
             try:
