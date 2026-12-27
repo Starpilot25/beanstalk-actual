@@ -92,14 +92,16 @@ function setBal(b) { $("bigBal").textContent = b; $("balance").textContent = b; 
 async function load() {
   const d = await api("/api/wallet");
   setBal(d.balance);
-  // history
+  // history (a row with a refund waiting to be processed says so, right where it was asked for)
+  const pending = new Set(d.refunds.filter(x => x.status === "requested").map(x => x.ledger_id));
   $("hist").innerHTML = d.history.length ? d.history.map(r => `<tr>
       <td>${when(r.at)}</td>
       <td><span class="kind k-${r.kind}">${KIND[r.kind] || r.kind}</span>${esc(r.note)}
         ${openForm === r.id ? `<form class="refform" data-ledger="${r.id}"><input type="text" name="reason" maxlength="200" placeholder="Reason (optional)" aria-label="Reason for refund"><button type="submit">Request refund of ${esc(r.refundable)}</button><button type="button" class="ghost" data-cancel>Cancel</button></form>` : ""}</td>
       <td class="num ${r.amount_cents < 0 ? "neg" : "pos"}">${r.amount_cents > 0 ? "+" : ""}${esc(r.amount)}</td>
       <td class="num">${esc(r.balance)}</td>
-      <td>${r.can_refund && openForm !== r.id ? `<button class="ghost" type="button" data-ask="${r.id}">Request refund</button>` : ""}</td>
+      <td>${pending.has(r.id) ? `<span class="small pos">Refund requested.<br><a href="#refunds" data-goto-refunds>Process it in Refunds</a></span>`
+           : r.can_refund && openForm !== r.id ? `<button class="ghost" type="button" data-ask="${r.id}">Request refund</button>` : ""}</td>
     </tr>`).join("") : `<tr><td colspan="5" class="muted">Nothing yet. Add funds to get started.</td></tr>`;
   const sum = d.history.reduce((s, r) => s + r.amount_cents, 0);
   $("recon").innerHTML = d.history.length ? `Check: the ${d.history.length} rows add up to <b>${(sum < 0 ? "-$" : "$") + (Math.abs(sum) / 100).toFixed(2)}</b>, which ${sum === d.balance_cents ? "matches" : "does <b>not</b> match"} your balance of <b>${esc(d.balance)}</b>.` : "";
@@ -128,6 +130,7 @@ async function load() {
 }
 
 document.addEventListener("click", async e => {
+  if (e.target.closest("[data-goto-refunds]")) { e.preventDefault(); $("refMsg").scrollIntoView({block: "center"}); return; }
   const ask = e.target.closest("[data-ask]"), proc = e.target.closest("[data-process]"), cancel = e.target.closest("[data-cancel]");
   if (ask) { openForm = +ask.dataset.ask; await load(); document.querySelector(".refform input")?.focus(); }
   if (cancel) { openForm = null; await load(); }
@@ -148,9 +151,13 @@ document.addEventListener("submit", async e => {
       body: JSON.stringify({ledger_id: +f.dataset.ledger, reason: f.reason.value})});
     $("refMsg").innerHTML = `<div class="msg">Refund requested. Click <b>Process refund</b> to complete it.</div>`;
     openForm = null;
-  } catch (err) { $("refMsg").innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
-  await load();
-  $("refMsg").scrollIntoView({behavior: "smooth", block: "center"});
+    await load();
+  } catch (err) {
+    // show the problem next to the form that was used, not only at the top of the page
+    const box = f.querySelector(".referr") || f.appendChild(Object.assign(document.createElement("div"), {className: "referr msg err"}));
+    box.textContent = err.message;
+    return;
+  }
 });
 load().catch(e => { $("hist").innerHTML = `<tr><td colspan="5" class="msg err">${esc(e.message)}</td></tr>`; });
 </script>

@@ -100,9 +100,9 @@
   <div class="intro">
     <div>
       <h1>A storybook where your child is the hero<span class="glow">Once upon a time, starring them</span></h1>
-      <p class="herop">Upload one photo. We paint your child into all 20 pages of <i>Jack and the Beanstalk</i> or <i>Little Red Riding Hood</i>, ready to read in about a minute, or printed and posted to your door.</p>
+      <p class="herop">Upload one photo. We paint your child into all 20 pages of <i>Jack and the Beanstalk</i> or <i>Little Red Riding Hood</i>, ready to read in a minute or two, or printed and posted to your door.</p>
       <a class="btn gold big" href="#signin">Sign in to make a book</a>
-      <ul class="facts"><li><b>20</b>painted pages</li><li><b>1 min</b>to your PDF</li><li><b>{{ price }}</b>a book</li></ul>
+      <ul class="facts"><li><b>20</b>painted pages</li><li><b>1–2 min</b>to your PDF</li><li><b>{{ price }}</b>a book</li></ul>
     </div>
     <div class="shelf" aria-hidden="true">
       <div class="hbook back"><img src="/scene/red/0.jpg?w=1000" alt=""><div class="t"><b>Little Red Riding Hood</b><span>starring your child</span></div></div>
@@ -163,9 +163,9 @@
   <div class="intro">
     <div>
       <h1>A storybook where your child is the hero<span class="glow">Once upon a time, starring them</span></h1>
-      <p class="herop">Upload one photo. We paint your child into all 20 pages of <i>Jack and the Beanstalk</i> or <i>Little Red Riding Hood</i>, ready to read in about a minute, or printed and posted to your door.</p>
+      <p class="herop">Upload one photo. We paint your child into all 20 pages of <i>Jack and the Beanstalk</i> or <i>Little Red Riding Hood</i>, ready to read in a minute or two, or printed and posted to your door.</p>
       <a class="btn gold big" href="#makeSec">Make a book for {{ price }}</a>
-      <ul class="facts"><li><b>20</b>painted pages</li><li><b>1 min</b>to your PDF</li><li><b>{{ price }}</b>a book</li></ul>
+      <ul class="facts"><li><b>20</b>painted pages</li><li><b>1–2 min</b>to your PDF</li><li><b>{{ price }}</b>a book</li></ul>
     </div>
     <div class="shelf" aria-hidden="true">
       <div class="hbook back"><img src="/scene/red/0.jpg?w=1000" alt=""><div class="t"><b>Little Red Riding Hood</b><span>starring your child</span></div></div>
@@ -220,6 +220,7 @@
             <img id="preview" alt="Your photo" hidden>
             <input type="file" id="photo" accept="image/*" aria-label="Photo">
           </label>
+          <p class="small" id="photoNote" style="margin:8px 0 0;font-weight:600" aria-live="polite"></p>
           <p class="muted small" style="margin:8px 0 0">The photo is used to draw the hero and is never stored.</p>
           <p class="small" style="margin:8px 0 0"><button type="button" class="ghost" id="samplePhoto" style="min-height:34px;padding:5px 12px">No photo handy? Use a sample photo</button>
             <span class="muted">(a made-up child, drawn by AI)</span></p>
@@ -251,7 +252,7 @@
     </div>
     <div class="stagebar"><span id="stage">Starting</span><span id="clock"></span></div>
     <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Book progress"><i id="bar"></i></div>
-    <p class="muted small" style="margin:0">Every picture is checked automatically. One that's wrong (your child missing or not added) is repainted, up to 3 attempts; one that's only imperfect is repainted while there's still time to finish in about a minute. The best try is kept. Click a picture to see its check.</p>
+    <p class="muted small" style="margin:0">Every picture is checked automatically. One that's wrong (your child missing or not added) is repainted, up to 3 attempts; one that's only imperfect is repainted while there's time. New tries stop after about 40 seconds so the book is ready in a minute or two, and the best try is kept. Click a picture to see its check.</p>
     <div class="grid" id="grid"></div>
     <div id="doneRow" class="done-row" hidden>
       <a class="btn big" id="pdfLink" href="#">Download the PDF</a>
@@ -426,6 +427,7 @@ $("photo").addEventListener("change", async e => {
   photoBlob = await shrink(f);
   $("preview").src = URL.createObjectURL(photoBlob);
   $("preview").hidden = false; $("dropText").hidden = true;
+  $("photoNote").textContent = `Photo selected: ${f.name}`;
 });
 $("samplePhoto").addEventListener("click", async () => {
   try {
@@ -433,6 +435,8 @@ $("samplePhoto").addEventListener("click", async () => {
     photoBlob = await shrink(new File([b], "sample-photo.jpg", {type: "image/jpeg"}));
     $("preview").src = URL.createObjectURL(photoBlob);
     $("preview").hidden = false; $("dropText").hidden = true;
+    $("preview").alt = "Sample photo: a made-up child";
+    $("photoNote").textContent = "Sample photo selected (a made-up child). Step 2 is done.";
   } catch (_) { msg($("makeMsg"), "Couldn't load the sample photo. Choose one of your own.", true); }
 });
 const drop = $("drop");
