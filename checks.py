@@ -128,10 +128,11 @@ def _check(details, user_id):
         raise Refused("We couldn't check the name and details just now. Please try again in a minute.")
     if not a.get("name_ok", False):
         raise Refused(f"“{name}” can't go on the cover"
-                      + (f" ({a.get('name_reason')})" if a.get("name_reason") else "")
+                      + (f" ({str(a.get('name_reason')).strip().rstrip('.')})" if a.get("name_reason") else "")
                       + ". Please type the child's real first name.")
     if not a.get("details_ok", False):
         where = LABELS.get(str(a.get("details_field", "")).strip().lower(), "the About Me details")
         where = f"“{where}”" if where in LABELS.values() else where
         raise Refused(f"Something in {where} can't be printed in a children's book"
-                      + (f" ({a.get('details_reason')})" if a.get("details_reason") else "") + ". Please change it.")
+                      + (f" ({str(a.get('details_reason')).strip().rstrip('.')})" if a.get("details_reason") else "")
+                      + ". Please change it.")

@@ -267,6 +267,10 @@
       <h2 style="margin:0">Order a printed copy</h2>
       <button class="ghost" type="button" id="closePrint">Close</button>
     </div>
+    <div class="row" id="printFor" style="gap:12px;margin:12px 0 0;align-items:center;flex-wrap:nowrap" hidden>
+      <img id="printCover" alt="" style="width:96px;flex:none;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.2)">
+      <div><b id="printTitle"></b><br><span class="muted small" id="printSub"></span></div>
+    </div>
     <p class="muted" id="printWhat">Printed by Lulu: an 11 &times; 8.5 in full-color hardcover picture book, 24 pages with a glossy
       cover, shipped to your door. <b>Test mode:</b> the order goes to Lulu's sandbox, so nothing is
       really printed or shipped.</p>
@@ -618,8 +622,13 @@ function openPrint(id) {
   $("proofLink").href = `/api/books/${id}/print-proof.pdf`;
   $("approve").checked = false;
   $("proofWarn").hidden = true;
-  fetch(`/api/books/${id}`).then(r => r.ok ? r.json() : null).then(b => {   // flag pages that didn't pass their check
+  $("printFor").hidden = true;
+  fetch(`/api/books/${id}`).then(r => r.ok ? r.json() : null).then(b => {   // name the book; flag pages that failed
     if (!b || printBook !== id) return;
+    $("printCover").src = `/api/books/${id}/thumb/0`;
+    $("printTitle").textContent = `${b.title}, starring ${b.child_name || ""}`;
+    $("printSub").textContent = `Book #${id}`;
+    $("printFor").hidden = false;
     const weak = (b.pages || []).filter(p => !p.premade && p.issues && p.issues.startsWith("no try passed")).map(p => p.n === 0 ? "the cover" : "page " + p.n);
     if (weak.length) {
       $("proofWarn").textContent = `Look closely at ${weak.join(", ")} in the proof: ${weak.length > 1 ? "they" : "it"} didn't pass the automatic check, so the best try was kept. If you don't like ${weak.length > 1 ? "them" : "it"}, don't approve; make the book again instead.`;
@@ -668,7 +677,9 @@ $("orderBtn").addEventListener("click", async () => {
                             price_cents: quote.price_cents, token: quote.token, quote: quote.printer})});
     setBalance(r.balance);
     msg($("printMsg"), `Order #${r.id} placed with the printer. You can follow it below.`);
-    quote = null; $("quoteBox").textContent = "Get the price first."; loadOrders();
+    quote = null; $("quoteBox").textContent = "Get the price first.";
+    $("orders").insertAdjacentHTML("afterbegin", orderHTML(r));   // show it at once; the list refreshes after
+    loadOrders();
   } catch (e) {
     msg($("printMsg"), esc(e.message) + (e.data && e.data.need_funds ? ` <a class="btn" href="/wallet">Add funds</a>` : ""), true);
     loadOrders(); refreshBalance();
@@ -677,13 +688,15 @@ $("orderBtn").addEventListener("click", async () => {
 const ORDER_WORDS = {placing: "Sending to the printer", CREATED: "Received by the printer", UNPAID: "Received by the printer",
   PAYMENT_IN_PROGRESS: "Received by the printer", PRODUCTION_READY: "Ready for printing", PRODUCTION_DELAYED: "Waiting to print",
   IN_PRODUCTION: "Being printed", SHIPPED: "Shipped", REJECTED: "Rejected by the printer", CANCELED: "Cancelled", failed: "Failed (refunded)"};
+function orderHTML(o) {
+  return `<div class="o"><b>Order #${o.id}</b> · book #${o.book_id} ·
+      ${esc(ORDER_WORDS[o.status] || o.status)} · ${esc(o.price)} · ${esc(o.shipping)} to ${esc(o.to)}
+      <br><span class="muted small">${new Date(o.at * 1000).toLocaleString()}${o.lulu_id ? ` · Lulu print job ${esc(o.lulu_id)}` : ""}${o.error ? ` · ${esc(o.error)}` : ""}</span></div>`;
+}
 async function loadOrders() {
   try {
     const rows = await api("/api/print-orders");
-    $("orders").innerHTML = rows.length ? rows.map(o => `<div class="o"><b>Order #${o.id}</b> · book #${o.book_id} ·
-      ${esc(ORDER_WORDS[o.status] || o.status)} · ${esc(o.price)} · ${esc(o.shipping)} to ${esc(o.to)}
-      <br><span class="muted small">${new Date(o.at * 1000).toLocaleString()}${o.lulu_id ? ` · Lulu print job ${esc(o.lulu_id)}` : ""}${o.error ? ` · ${esc(o.error)}` : ""}</span></div>`).join("")
-      : `<p class="muted">None yet.</p>`;
+    $("orders").innerHTML = rows.length ? rows.map(orderHTML).join("") : `<p class="muted">None yet.</p>`;
   } catch (_) {}
 }
 

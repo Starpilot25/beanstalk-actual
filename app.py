@@ -612,8 +612,9 @@ def wallet_api():
         row["at"] = r["at"].isoformat() if r["at"] else None
         row["amount"] = billing.money(r["amount_cents"])
         row["balance"] = billing.money(r["balance_cents"])
-        row["refundable"] = billing.money(billing.refundable(uid, r)) if r["kind"] in ("deposit", "book") else None
-        row["can_refund"] = r["kind"] in ("deposit", "book") and billing.refundable(uid, r) > 0
+        left = billing.refundable(uid, r) if r["kind"] in ("deposit", "book") else 0     # once per row: each is a few queries
+        row["refundable"] = billing.money(left) if r["kind"] in ("deposit", "book") else None
+        row["can_refund"] = left > 0
         out_hist.append(row)
     out_ref = [{"id": r["id"], "kind": r["kind"], "ledger_id": r["ledger_id"], "amount": billing.money(r["amount_cents"]),
                 "status": r["status"], "reason": r["reason"], "error": r["error"], "stripe_ref": r["stripe_ref"],
@@ -818,7 +819,12 @@ def print_order(book_id):
         db.post(uid, "reversal", price, f"Refund: printed copy of book #{book_id} could not be ordered",
                 book_id=book_id, ref=f"print-reversal-{order_id}")
         return error("The printer didn't accept the order, so nothing was charged. Please try again later.", 502)
-    return jsonify({"id": order_id, "balance": billing.money(db.balance(uid))})
+    o = db.get_order(uid, order_id) or {}
+    return jsonify({"id": order_id, "balance": billing.money(db.balance(uid)), "status": o.get("status"),
+                    "lulu_id": o.get("lulu_id"), "price": billing.money(price),
+                    "shipping": lulu.SHIPPING_LEVELS.get(level, level),
+                    "to": f"{a.get('name', '')}, {a.get('city', '')} {a.get('state_code', '')}", "book_id": book_id,
+                    "at": time.time()})
 
 
 @app.get("/api/admin/lulu-check")
@@ -843,23 +849,35 @@ def lulu_check():
     return jsonify(out)
 
 
+_refreshing = set()
+
+
+def _refresh_orders(uid, orders):
+    """Update orders' status from Lulu (at most once a minute each), off the request thread."""
+    try:
+        for o in orders:
+            try:
+                st = lulu.job_status(o["lulu_id"])
+                db.update_order(o["id"], **({"status": st["name"]} if st.get("name") and st["name"] != o["status"]
+                                            else {}))
+            except Exception as e:
+                log.warning("lulu status %s: %s", o["lulu_id"], e)
+    finally:
+        _refreshing.discard(uid)
+
+
 @app.get("/api/print-orders")
 @login_required
 def print_orders():
     uid = current_user_id()
     out = []
-    for o in db.list_orders(uid):
-        final = o["status"] in ("SHIPPED", "CANCELED", "REJECTED", "failed")
-        if o["lulu_id"] and not final and time.time() - (o["updated_at"] or 0) > 60:
-            try:                                         # refresh from the printer at most once a minute
-                st = lulu.job_status(o["lulu_id"])
-                if st.get("name") and st["name"] != o["status"]:
-                    db.update_order(o["id"], status=st["name"])
-                    o["status"] = st["name"]
-                else:
-                    db.update_order(o["id"])
-            except Exception as e:
-                log.warning("lulu status %s: %s", o["lulu_id"], e)
+    orders = db.list_orders(uid)
+    stale = [o for o in orders if o["lulu_id"] and o["status"] not in ("SHIPPED", "CANCELED", "REJECTED", "failed")
+             and time.time() - (o["updated_at"] or 0) > 60]
+    if stale and uid not in _refreshing:              # ask the printer in the background; answer now, never wait on it
+        _refreshing.add(uid)
+        threading.Thread(target=_refresh_orders, args=(uid, stale), daemon=True).start()
+    for o in orders:
         a = json.loads(o["address"] or "{}")
         out.append({"id": o["id"], "book_id": o["book_id"], "status": o["status"], "lulu_id": o["lulu_id"],
                     "shipping": lulu.SHIPPING_LEVELS.get(o["shipping_level"], o["shipping_level"]),

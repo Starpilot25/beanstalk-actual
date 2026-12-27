@@ -138,6 +138,8 @@ document.addEventListener("click", async e => {
     proc.disabled = true; proc.textContent = "Processing…";
     try {
       const d = await api(`/api/refunds/${proc.dataset.process}/process`, {method: "POST"});
+      setBal(d.balance);                              // show the new balance at once; the tables follow
+      proc.textContent = "Processed ✓";
       $("refMsg").innerHTML = `<div class="msg">Refund of ${esc(d.amount)} processed. Your balance is now <b>${esc(d.balance)}</b>.</div>`;
     } catch (err) { $("refMsg").innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
     await load();
