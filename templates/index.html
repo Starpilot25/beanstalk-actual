@@ -153,7 +153,9 @@
     {% endif %}
     {% set why = request.args.get('login') %}
     {% if why == 'failed' %}<p class="msg err">Sign-in didn't finish. Please try again.</p>
-    {% elif why == 'badpw' %}<p class="msg err">That password isn't right, or the name is too short.</p>
+    {% elif why == 'badpw' %}<p class="msg err">That password isn't right.</p>
+    {% elif why == 'shortname' %}<p class="msg err">Type a name of at least 2 letters.</p>
+    {% elif why == 'graderkey' %}<p class="msg err">That's the class test key. Use it on the test sign-in page: <a href="/grader">/grader</a>.</p>
     {% elif why == 'locked' %}<p class="msg err">Too many wrong passwords. Try again in an hour.</p>{% endif %}
   </div>
 {% else %}
@@ -219,6 +221,8 @@
             <input type="file" id="photo" accept="image/*" aria-label="Photo">
           </label>
           <p class="muted small" style="margin:8px 0 0">The photo is used to draw the hero and is never stored.</p>
+          <p class="small" style="margin:8px 0 0"><button type="button" class="ghost" id="samplePhoto" style="min-height:34px;padding:5px 12px">No photo handy? Use a sample photo</button>
+            <span class="muted">(a made-up person, drawn by AI)</span></p>
         </div>
         <div>
           <h3><span class="stepno">3</span>Tell us about them</h3>
@@ -423,6 +427,14 @@ $("photo").addEventListener("change", async e => {
   $("preview").src = URL.createObjectURL(photoBlob);
   $("preview").hidden = false; $("dropText").hidden = true;
 });
+$("samplePhoto").addEventListener("click", async () => {
+  try {
+    const b = await fetch("/sample-photo.jpg").then(r => { if (!r.ok) throw 0; return r.blob(); });
+    photoBlob = await shrink(new File([b], "sample-photo.jpg", {type: "image/jpeg"}));
+    $("preview").src = URL.createObjectURL(photoBlob);
+    $("preview").hidden = false; $("dropText").hidden = true;
+  } catch (_) { msg($("makeMsg"), "Couldn't load the sample photo. Choose one of your own.", true); }
+});
 const drop = $("drop");
 ["dragenter","dragover"].forEach(t => drop.addEventListener(t, () => drop.classList.add("over")));
 ["dragleave","drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
@@ -430,17 +442,22 @@ const drop = $("drop");
 /* check the name and About Me as soon as they're typed (what's typed is printed on the book) */
 let checkTimer;
 async function precheck() {
+  const seq = ++checkSeq;
   const body = {};
   for (const k of ["child_name","age","likes","about"]) body[k] = $(k).value;
   if (!body.child_name.trim()) return;
   try {
     const r = await fetch("/api/check-details", {method: "POST", headers: {"Content-Type": "application/json"},
                                                  body: JSON.stringify(body)}).then(r => r.json());
-    msg($("makeMsg"), r.ok ? "" : esc(r.message), !r.ok);
-  } catch (_) {}
+    if (seq !== checkSeq) return;                 // a newer edit is being checked
+    msg($("makeMsg"), r.ok ? "Name and details look good." : esc(r.message), !r.ok);
+  } catch (_) { if (seq === checkSeq) msg($("makeMsg"), ""); }
 }
+let checkSeq = 0;
 ["child_name","age","likes","about"].forEach(k => $(k).addEventListener("input", () => {
-  clearTimeout(checkTimer); checkTimer = setTimeout(precheck, 900);
+  clearTimeout(checkTimer);
+  msg($("makeMsg"), $("child_name").value.trim() ? "Checking the name and details…" : "");
+  checkTimer = setTimeout(precheck, 900);
 }));
 
 /* make the book */

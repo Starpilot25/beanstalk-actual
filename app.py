@@ -272,6 +272,13 @@ def privacy():
     return render_template("privacy.html", updated="November 8, 2026", contact=os.environ.get("CONTACT_EMAIL", ""))
 
 
+@app.get("/sample-photo.jpg")
+def sample_photo():
+    """A made-up person's photo (AI-made for the persona tests), for trying the app without a photo of your own."""
+    with open(os.path.join(os.path.dirname(__file__), "samples", "sample-photo.jpg"), "rb") as fh:
+        return Response(fh.read(), mimetype="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/font/young-serif.ttf")
 def font():
     with open(os.path.join(os.path.dirname(__file__), "fonts", "YoungSerif-Regular.ttf"), "rb") as fh:
@@ -316,8 +323,14 @@ def login_password():
     pw = str(request.form.get("password", ""))
     if not failed_logins.take(ip)[0]:
         return redirect(url_for("index", login="locked"))
-    if len(name) < 2 or not hmac.compare_digest(pw.encode(), LOGIN_PASSWORD.encode()):
+    if len(name) < 2:
+        failed_logins.refund(ip)
+        return redirect(url_for("index", login="shortname"))
+    if not hmac.compare_digest(pw.encode(), LOGIN_PASSWORD.encode()):
         log.warning("password login FAIL ip=%s name=%s", ip, name)
+        if GRADER_KEY and hmac.compare_digest(pw.encode(), GRADER_KEY.encode()):
+            failed_logins.refund(ip)
+            return redirect(url_for("index", login="graderkey"))   # the test key belongs on /grader
         return redirect(url_for("index", login="badpw"))
     failed_logins.refund(ip)              # only failed attempts count toward the lockout
     uid = db.upsert_user("pw:" + name.lower(), name, name, None)

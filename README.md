@@ -4,7 +4,7 @@ Upload one photo, pick *Jack and the Beanstalk* or *Little Red Riding Hood*, and
 and an About Me page as a PDF with the child as the hero. $0.99 a book, paid from a balance funded through Stripe
 (test mode).
 
-Live: https://beanstalk.autosignusa.com
+Live: https://beanstalk-actual-1.onrender.com (also https://beanstalk.autosignusa.com; reviewers should use the Render link, which isn't behind Cloudflare's bot check). Test sign-in for reviewers: `/grader`.
 
 ## How a book is made
 
