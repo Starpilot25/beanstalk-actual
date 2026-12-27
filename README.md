@@ -24,7 +24,7 @@ for the 60-second target and the account's images-per-minute limit.
 camera shot, where the hero stands and where words may go. Both stories fill the same 20 slots, so page *k* of
 either book has the same layout.
 
-**The quality loop.** Every generated picture goes to a vision model (`ANALYSIS_MODEL`, default `gpt-5-mini`)
+**The quality loop.** Every generated picture goes to a vision model (`ANALYSIS_MODEL`, default `gpt-6.1-terra`, which replaced `gpt-5-mini` when OpenAI shut it down on Dec 11, 2026)
 that scores the hero's likeness to the hero sheet, whether the page shows the right scene, anatomy (hands),
 and cleanliness (no drawn letters), and maps where faces and important things are on a 3×3 grid. A page
 that doesn't pass is repainted, up to 3 attempts in total; if none pass, the best-scoring one is kept. Every
@@ -77,7 +77,8 @@ downloads are instant, also after signing out and back in.
 | `LOGIN_PASSWORD` | off | optional shared password sign-in |
 | `IMAGE_MODEL` | `gpt-image-2.5-flare` | `fake` = free placeholder pictures and fake checks, for testing |
 | `PAGE_QUALITY` / `HERO_QUALITY` / `SCENE_QUALITY` | `medium` (all three) | image quality per kind of call; keep scenes and pages the same so every page matches |
-| `ANALYSIS_MODEL` | `gpt-5-mini` | the vision model that checks every picture |
+| `TEXT_MODEL` | `gpt-6.1-terra` | the text/vision model for all checks (`ANALYSIS_MODEL`, `CHECK_MODEL`, `RAG_MODEL` override one each) |
+| `ANALYSIS_MODEL` | `TEXT_MODEL` | the vision model that checks every picture |
 | `IMAGES_PER_MINUTE` | `20` | your OpenAI tier's image limit for the model |
 | `PAGE_WORKERS` | `16` | pages painted at the same time |
 | `RETRY_DEADLINE` | `48` | seconds after upload after which no new repaint starts |

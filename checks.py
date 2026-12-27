@@ -12,6 +12,7 @@ If the model checks can't run (an outage), the book is refused with "try again" 
 """
 import json
 import logging
+import os
 import re
 import time
 
@@ -21,7 +22,7 @@ import pipeline
 log = logging.getLogger("checks")
 
 NAME_RE = re.compile(r"^[^\W\d_]+(?:[ '\-.][^\W\d_]+)*\.?$")
-CHECK_MODEL = "gpt-5-mini"
+CHECK_MODEL = os.environ.get("CHECK_MODEL", pipeline.TEXT_MODEL)
 
 PROMPT = """A grown-up is ordering a personalised children's picture book. The child's name is printed on the front
 cover ("starring NAME") and the details are printed on the back cover. Judge what they typed.
@@ -94,9 +95,8 @@ def _check(details, user_id):
             raise Refused("Something in the name or About Me details can't be printed in a children's book. "
                           "Please change it.")
         t1 = time.time()
-        r = pipeline.client().chat.completions.create(
-            model=CHECK_MODEL, response_format={"type": "json_object"}, reasoning_effort="minimal",
-            messages=[{"role": "system", "content": PROMPT}, {"role": "user", "content": text}])
+        r = pipeline.chat_json(CHECK_MODEL, [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
+                               "minimal")
         a = json.loads(r.choices[0].message.content)
         tin, tout = r.usage.prompt_tokens, r.usage.completion_tokens
         db.log_call(user_id=user_id, book_id=None, purpose="check_text", model=CHECK_MODEL,

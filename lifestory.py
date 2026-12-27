@@ -45,7 +45,7 @@ log = logging.getLogger("lifestory")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-3-small")
 EMBED_DIMS = int(os.environ.get("EMBED_DIMS", "512"))
 EMBED_PRICE = float(os.environ.get("PRICE_EMBED", "0.02"))        # $ per million tokens
-LLM = os.environ.get("RAG_MODEL", "gpt-5-mini")
+LLM = os.environ.get("RAG_MODEL", pipeline.TEXT_MODEL)
 TOP_K = int(os.environ.get("RAG_TOP_K", "8"))
 CHUNK_CHARS, CHUNK_MAX = 1000, 1500
 PAGE_CHARS = 1800              # an estimated page, for documents that don't have their own pages (~300 words)
@@ -551,9 +551,8 @@ def _llm(story_id, step, system, user, qn=None, query=None, chunk_ids=None, effo
         last = None
         for attempt in range(3):
             try:
-                r = pipeline.client().chat.completions.create(
-                    model=LLM, response_format={"type": "json_object"}, reasoning_effort=effort,
-                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+                r = pipeline.chat_json(LLM, [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                       effort)
                 out = r.choices[0].message.content
                 json.loads(out)
                 break

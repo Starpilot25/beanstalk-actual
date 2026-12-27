@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 from collections import deque
@@ -35,9 +36,12 @@ FAKE = IMAGE_MODEL == "fake"
 QUALITY = os.environ.get("PAGE_QUALITY", "medium")
 HERO_QUALITY = os.environ.get("HERO_QUALITY", QUALITY)
 SCENE_QUALITY = os.environ.get("SCENE_QUALITY", QUALITY)       # same as the pages, so every page matches
-ANALYSIS_MODEL = os.environ.get("ANALYSIS_MODEL", "gpt-5-mini")
+# The text/vision model for every check. OpenAI shut gpt-5-mini down on Dec 11, 2026; gpt-6.1-terra is its named
+# replacement. TEXT_MODEL sets all of them at once; ANALYSIS_MODEL, CHECK_MODEL and RAG_MODEL override one each.
+TEXT_MODEL = os.environ.get("TEXT_MODEL", "gpt-6.1-terra")
+ANALYSIS_MODEL = os.environ.get("ANALYSIS_MODEL", TEXT_MODEL)
 # Tried in order for a bible portrait that IMAGE_MODEL refuses.
-BIBLE_FALLBACK_MODELS = [m.strip() for m in os.environ.get("BIBLE_FALLBACK_MODELS", "gpt-image-1.5,gpt-image-1").split(",")
+BIBLE_FALLBACK_MODELS = [m.strip() for m in os.environ.get("BIBLE_FALLBACK_MODELS", "gpt-image-2.6-flare").split(",")
                          if m.strip()]
 MAX_ATTEMPTS = 3
 # Seconds after upload after which an imperfect page is not repainted. A repaint costs ~20 s to paint plus ~7 s to
@@ -50,14 +54,37 @@ IPM = int(os.environ.get("IMAGES_PER_MINUTE", "20"))
 WORKERS = int(os.environ.get("PAGE_WORKERS", "16"))
 SIZE = "1536x1024"
 
-# $ per 1M tokens (OpenAI pricing for gpt-image-2.5-flare and gpt-5-mini, Nov 2026). Override in the environment.
+# $ per 1M tokens (OpenAI pricing for gpt-image-2.5-flare and gpt-6.1-terra, Dec 2026). Override in the environment.
 PRICE = {
     "img_text_in": float(os.environ.get("PRICE_IMG_TEXT_IN", "5")),
     "img_image_in": float(os.environ.get("PRICE_IMG_IMAGE_IN", "8")),
     "img_out": float(os.environ.get("PRICE_IMG_OUT", "30")),
-    "llm_in": float(os.environ.get("PRICE_LLM_IN", "0.25")),
-    "llm_out": float(os.environ.get("PRICE_LLM_OUT", "2")),
+    "llm_in": float(os.environ.get("PRICE_LLM_IN", "1")),
+    "llm_out": float(os.environ.get("PRICE_LLM_OUT", "5")),
 }
+
+
+def _effort(model, effort):
+    """Reasoning models name their lowest setting differently: gpt-5 had "minimal", gpt-6 has "none"."""
+    if not effort or not re.match(r"(gpt-[56]|o\d)", model):
+        return None
+    if model.startswith("gpt-6") and effort == "minimal":
+        return "none"
+    return effort
+
+
+def chat_json(model, messages, effort=None, **kw):
+    """One JSON chat completion. If the model refuses the reasoning setting, retry once with "low"."""
+    e = _effort(model, effort)
+    try:
+        return client().chat.completions.create(model=model, response_format={"type": "json_object"},
+                                                messages=messages, **({"reasoning_effort": e} if e else {}), **kw)
+    except Exception as err:
+        if e and e != "low" and "reasoning" in str(err).lower():
+            log.warning("%s refused reasoning_effort=%s; retrying with low", model, e)
+            return client().chat.completions.create(model=model, response_format={"type": "json_object"},
+                                                    messages=messages, reasoning_effort="low", **kw)
+        raise
 
 _client = None
 
@@ -227,11 +254,7 @@ def analysis_call(images, prompt, *, label, user_id=None, book_id=None, fake_hin
             content = [{"type": "text", "text": prompt}] + [
                 {"type": "image_url", "image_url": {"url": _data_url(b, 1536 if detail == "high" else 768),
                                                      "detail": detail}} for b in images]
-            kw = {}
-            if ANALYSIS_MODEL.startswith("gpt-5"):
-                kw["reasoning_effort"] = effort
-            r = client().chat.completions.create(model=ANALYSIS_MODEL, response_format={"type": "json_object"},
-                                                 messages=[{"role": "user", "content": content}], **kw)
+            r = chat_json(ANALYSIS_MODEL, [{"role": "user", "content": content}], effort)
             a = json.loads(r.choices[0].message.content)
             tin, tout = r.usage.prompt_tokens, r.usage.completion_tokens
     except Exception as e:
