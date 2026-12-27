@@ -33,8 +33,10 @@ an insult, epithet, slur, swear word, something sexual or rude, a mean or joke n
 a brand or product, a notorious real person, or not a name at all (a sentence, random letters, a number).
 
 details_ok: true unless the age, likes or about text contains anything that should not be printed in a child's book:
-swearing, insults or mocking the child, sexual content, violence or hate, or private details that identify where the
-child is (a street address, phone number, email, school name). Ordinary facts about a child are fine.
+swearing, insults or mocking the child, sexual content, violence or hate, smoking, vaping, alcohol, drugs or
+gambling, weapons, or anything else dangerous or unsuitable to say a young child likes or does, or private details
+that identify where the child is (a street address, phone number, email, school name). Ordinary facts about a child
+are fine (sports, pets, foods, toys, games, family, hobbies, what they want to be).
 
 Reply with only JSON: {"name_ok": bool, "name_reason": "short reason if false", "details_ok": bool,
 "details_field": "if details_ok is false: which field has the problem, one of age, likes, about",
